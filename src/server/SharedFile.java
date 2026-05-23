@@ -12,22 +12,29 @@ public class SharedFile {
 	private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
 	private static final String SAVE_DIR = "server_records";
 
-	public SharedFile(String name, String owner, BufferedImage initial) {
+	public SharedFile(String name, String owner,
+            BufferedImage initial,
+            int w, int h) {
 		this.name = name;
 		this.owner = owner;
+		
+		this.canvas = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+		
+		java.awt.Graphics2D g = this.canvas.createGraphics();
+		
+		g.setColor(java.awt.Color.WHITE);
+		g.fillRect(0, 0, w, h);
+		
 		if (initial != null) {
-			this.canvas = initial;
-		} else {
-			this.canvas = new BufferedImage(800, 560, BufferedImage.TYPE_INT_ARGB);
-			java.awt.Graphics2D g = this.canvas.createGraphics();
-			g.setColor(java.awt.Color.WHITE);
-			g.fillRect(0, 0, 800, 560);
-			g.dispose();
+		  g.drawImage(initial, 0, 0, null);
 		}
-		// 10 saniyede otomatik kaydediyoruz
+		
+		g.dispose();
+		
 		scheduler.scheduleAtFixedRate(this::saveToDisk, 10, 10, TimeUnit.SECONDS);
+		
 		System.out.println("SharedFile oluşturuldu: " + name);
-	}
+		}
 
 	public synchronized void applyDraw(int x1, int y1, int x2, int y2, java.awt.Color c, int size) {
 		java.awt.Graphics2D g = canvas.createGraphics();

@@ -57,19 +57,24 @@ public class ClientHandler implements Runnable {
             }
 
             case "SHARE_FILE": {
-                // SHARE_FILE|dosyaAdi|base64icerik(yoksa boş)
                 String fileName = p[1];
+
+                int w = Integer.parseInt(p[2]);
+                int h = Integer.parseInt(p[3]);
+
                 BufferedImage initial = null;
-                if (p.length > 2 && !p[2].isEmpty()) {
-                    initial = decodeImage(p[2]);
+                if (p.length > 4 && !p[4].isEmpty()) {
+                    initial = decodeImage(p[4]);
                 }
-                SharedFile sf = new SharedFile(fileName, username, initial);
+
+                SharedFile sf = new SharedFile(fileName, username, initial, w, h);
                 Server.sharedFiles.put(fileName, sf);
-                // Paylaşan kişiye de canvas sync gönder
+
                 send("CANVAS_SYNC|" + fileName + "|" + sf.toBase64());
+
                 joinedFiles.add(fileName);
                 Server.broadcastAll("FILE_ADDED|" + fileName + "|" + username, username);
-                System.out.println(username + " dosya paylaştı: " + fileName);
+
                 break;
             }
 

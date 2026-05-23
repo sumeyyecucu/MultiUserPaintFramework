@@ -85,8 +85,19 @@ public class MainFrame extends JFrame {
     // Dosya paylaş
 
     private void shareFile(String fileName, BufferedImage image) {
+
         String b64 = image != null ? encodeImage(image) : "";
-        client.sendMessage("SHARE_FILE|" + fileName + "|" + b64);
+
+        int canvasW = getInitialCanvasWidth(image);
+        int canvasH = getInitialCanvasHeight(image);
+
+        client.sendMessage(
+            "SHARE_FILE|" +
+            fileName + "|" +
+            canvasW + "|" +
+            canvasH + "|" +
+            b64
+        );
     }
 
     // Dosyaya katıl
