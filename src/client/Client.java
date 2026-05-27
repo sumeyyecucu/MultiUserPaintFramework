@@ -1,42 +1,44 @@
 package client;
 
-import java.io.*;
-import java.net.*;
+import java.net.URI;
 
 public class Client {
-    private Socket socket;
-    private PrintWriter out;
-    private BufferedReader in;
+
+    private PaintWebSocketClient webSocketClient;
 
     public interface MessageListener {
         void onMessage(String msg);
     }
 
-    public Client(String host, int port) throws IOException {
-        socket = new Socket(host, port);
-        out = new PrintWriter(socket.getOutputStream(), true);
-        in  = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+    public Client(String host, int port, MessageListener listener) {
+        try {
+            String serverURI = "ws://" + host + ":" + port;
+
+            webSocketClient = new PaintWebSocketClient(new URI(serverURI)) {
+
+            	@Override
+            	public void onMessage(String message) {
+            	    System.out.println("Client mesaj aldı: " + message);
+            	    listener.onMessage(message);
+            	}
+            };
+
+            webSocketClient.connectBlocking();
+
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
     }
 
     public void sendMessage(String msg) {
-        out.println(msg);
-    }
-
-    public void startListening(MessageListener listener) {
-        Thread t = new Thread(() -> {
-            try {
-                String msg;
-                while ((msg = in.readLine()) != null)
-                    listener.onMessage(msg);
-            } catch (IOException e) {
-                listener.onMessage("ERROR|CONNECTION_LOST");
-            }
-        });
-        t.setDaemon(true);
-        t.start();
+        if (webSocketClient != null && webSocketClient.isOpen()) {
+            webSocketClient.send(msg);
+        }
     }
 
     public void disconnect() {
-        try { socket.close(); } catch (IOException ignored) {}
+        if (webSocketClient != null) {
+            webSocketClient.close();
+        }
     }
 }

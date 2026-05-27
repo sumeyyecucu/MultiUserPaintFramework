@@ -39,16 +39,19 @@ public class MainFrame extends JFrame {
         revalidate(); repaint();
     }
 
-    // Bağlan
     private void connectToServer(String host, String user) {
         try {
-            client = new Client(host, 5005);
             this.username = user;
-            client.sendMessage("CONNECT|" + user);
-            client.startListening(msg ->
-                SwingUtilities.invokeLater(() -> handleIncoming(msg)));
+
+            client = new Client(host, 5005, msg ->
+                SwingUtilities.invokeLater(() -> handleIncoming(msg))
+            );
+
+            client.sendMessage("{\"type\":\"CONNECT\",\"username\":\"" + user + "\"}");
+
             showMainScreen();
-        } catch (IOException e) {
+
+        } catch (Exception e) {
             showLoginError("Sunucuya bağlanılamadı! " + e.getMessage());
         }
     }
@@ -92,12 +95,13 @@ public class MainFrame extends JFrame {
         int canvasH = getInitialCanvasHeight(image);
 
         client.sendMessage(
-            "SHARE_FILE|" +
-            fileName + "|" +
-            canvasW + "|" +
-            canvasH + "|" +
-            b64
-        );
+        	    "{\"type\":\"SHARE_FILE\"," +
+        	    "\"fileId\":\"" + fileName + "\"," +
+        	    "\"username\":\"" + username + "\"," +
+        	    "\"width\":" + canvasW + "," +
+        	    "\"height\":" + canvasH + "," +
+        	    "\"imageData\":\"" + b64 + "\"}"
+        	);
     }
 
     // Dosyaya katıl
@@ -110,7 +114,10 @@ public class MainFrame extends JFrame {
                 }
             }
         }
-        client.sendMessage("JOIN_FILE|" + fileName);
+        System.out.println("JOIN_FILE gönderilecek: " + fileName);
+        client.sendMessage("{\"type\":\"JOIN_FILE\",\"fileId\":\"" + fileName + "\"}");
+        
+
     }
 
     // Sekme aç
@@ -127,9 +134,19 @@ public class MainFrame extends JFrame {
         if (initialImage != null) canvas.loadImage(initialImage);
 
         canvas.drawListener = new CanvasPanel.DrawListener() {
-            public void onDraw(int x1, int y1, int x2, int y2, String hex, int size) {
-                client.sendMessage("DRAW|" + fileName + "|" + x1 + "|" + y1
-                    + "|" + x2 + "|" + y2 + "|" + hex + "|" + size);
+            public void onDraw(int x1, int y1, int x2, int y2, String hex, int size)
+            {
+            	client.sendMessage(
+            			"{\"type\":\"DRAW\"," +
+            	    	   "\"fileId\":\"" + fileName + "\"," +
+            	    	   "\"x1\":" + x1 + "," +
+            	    	   "\"y1\":" + y1 + "," +
+            	    	   "\"x2\":" + x2 + "," +
+            	    	   "\"y2\":" + y2 + "," +
+            	    	   "\"color\":\"" + hex + "\"," +
+            	    	   "\"size\":" + size +
+            	    	   "}"
+            	    	);
             }
             public void onCut(int x, int y, int w, int h) {
                 client.sendMessage("CUT|" + fileName + "|" + x + "|" + y + "|" + w + "|" + h);
@@ -247,7 +264,27 @@ public class MainFrame extends JFrame {
     // Gelen mesajları işle
 
     private void handleIncoming(String msg) {
+    	if (msg.contains("\"type\":\"DRAW\"")) {
+    		System.out.println("MAINFRAME MESAJ ALDI: " + msg);
+
+            String fileId = extractJson(msg, "fileId");
+            int x1 = Integer.parseInt(extractJson(msg, "x1"));
+            int y1 = Integer.parseInt(extractJson(msg, "y1"));
+            int x2 = Integer.parseInt(extractJson(msg, "x2"));
+            int y2 = Integer.parseInt(extractJson(msg, "y2"));
+            String color = extractJson(msg, "color");
+            int size = Integer.parseInt(extractJson(msg, "size"));
+
+            CanvasPanel cv = openCanvases.get(fileId);
+
+            if (cv != null) {
+                cv.applyRemoteDraw(x1, y1, x2, y2, color, size);
+            }
+
+            return;
+        }
         String[] p = msg.split("\\|", -1);
+        
         switch (p[0]) {
 
             case "OK":
@@ -288,9 +325,14 @@ public class MainFrame extends JFrame {
                 break;
 
             case "CANVAS_SYNC": {
-                // CANVAS_SYNC|dosyaAdi|base64
                 String fileName = p[1];
-                BufferedImage img = decodeImage(p[2]);
+
+                BufferedImage img = null;
+
+                if (p.length > 2 && p[2] != null && !p[2].isEmpty()) {
+                    img = decodeImage(p[2]);
+                }
+                System.out.println("CANVAS_SYNC geldi, sekme açılıyor: " + fileName);
                 openCanvasTab(fileName, img);
                 break;
             }
@@ -340,6 +382,32 @@ public class MainFrame extends JFrame {
     }
 
     //Helpers
+    private String extractJson(String json, String key) {
+
+        String search = "\"" + key + "\":";
+        int start = json.indexOf(search);
+
+        if (start == -1) return "";
+
+        start += search.length();
+
+        if (json.charAt(start) == '"') {
+            start++;
+            int end = json.indexOf("\"", start);
+            return json.substring(start, end);
+        }
+
+        int end1 = json.indexOf(",", start);
+        int end2 = json.indexOf("}", start);
+
+        int end;
+
+        if (end1 == -1) end = end2;
+        else if (end2 == -1) end = end1;
+        else end = Math.min(end1, end2);
+
+        return json.substring(start, end);
+    }
 
     private String encodeImage(BufferedImage img) {
         try {
